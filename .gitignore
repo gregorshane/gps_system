@@ -1,0 +1,25 @@
+# Obsidian ephemeral UI & layout cache
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/graph.json
+.obsidian/cache/
+.obsidian/plugins/*/data.json.bak
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Graphify ephemeral AST cache (preserves reports and visualizations)
+graphify-out/cache/
+
+# Local AI assistant scratchpads & temporary logs
+*.tmp
+*.log
+.env
+*.env
+__pycache__/
+*.py[cod]
+scratch/
+
+# Isolated Vercel Cloud Portal Repository
+telematics_portal/

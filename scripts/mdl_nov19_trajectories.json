@@ -1,0 +1,72 @@
+{
+  "103": {
+    "macro_dir": "NB",
+    "driver_code": "D1",
+    "angle": 8,
+    "peak_lat": 15.378356,
+    "peak_lon": 120.659508
+  },
+  "104": {
+    "macro_dir": "NB",
+    "driver_code": "D1",
+    "angle": 354,
+    "peak_lat": 15.618548,
+    "peak_lon": 120.630658
+  },
+  "107": {
+    "macro_dir": "SB",
+    "driver_code": "D1",
+    "angle": 157,
+    "peak_lat": 17.962141,
+    "peak_lon": 120.480055
+  },
+  "108": {
+    "macro_dir": "NB",
+    "driver_code": "D2",
+    "angle": 15,
+    "peak_lat": 17.493045,
+    "peak_lon": 120.437713
+  },
+  "112": {
+    "macro_dir": "SB",
+    "driver_code": "D2",
+    "angle": 192,
+    "peak_lat": 16.020931,
+    "peak_lon": 120.58043
+  },
+  "2303": {
+    "macro_dir": "NB",
+    "driver_code": "D1",
+    "angle": 320,
+    "peak_lat": 16.102141,
+    "peak_lon": 120.536103
+  },
+  "2304": {
+    "macro_dir": "NB",
+    "driver_code": "D1",
+    "angle": 23,
+    "peak_lat": 15.760813,
+    "peak_lon": 120.636268
+  },
+  "2306": {
+    "macro_dir": "SB",
+    "driver_code": "D1",
+    "angle": 253,
+    "peak_lat": 16.900453,
+    "peak_lon": 120.451201
+  },
+  "2307": {
+    "macro_dir": "NB",
+    "driver_code": "D2",
+    "angle": 45,
+    "peak_lat": 18.026153,
+    "peak_lon": 120.536755
+  },
+  "2309": {
+    "macro_dir": "SB",
+    "driver_code": "D2",
+    "angle": 173,
+    "peak_lat": 16.145048,
+    "peak_lon": 120.523636
+  }
+}

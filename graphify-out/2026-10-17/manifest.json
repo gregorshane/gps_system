@@ -1,0 +1,26 @@
+{
+  ".agents/skills/diagnosing-bugs/scripts/hitl-loop.template.sh": {
+    "mtime": 1792217064.8796892,
+    "seen": 1792217268.010268,
+    "ast_hash": "798a4f0d6a526f8dda2494b6f6d39d79",
+    "semantic_hash": "798a4f0d6a526f8dda2494b6f6d39d79"
+  },
+  ".agents/skills/git-guardrails-claude-code/scripts/block-dangerous-git.sh": {
+    "mtime": 1792217064.8996212,
+    "seen": 1792217268.010273,
+    "ast_hash": "8cdf6c38e301f8c7c60f75e5c45fa023",
+    "semantic_hash": "8cdf6c38e301f8c7c60f75e5c45fa023"
+  },
+  ".agents/skills/setup-ts-deep-modules/dependency-cruiser.config.cjs": {
+    "mtime": 1792217064.8996212,
+    "seen": 1792217268.0102754,
+    "ast_hash": "053d4151fd4407aa12dc3efbc9545756",
+    "semantic_hash": "053d4151fd4407aa12dc3efbc9545756"
+  },
+  ".agents/skills/wizard/template.sh": {
+    "mtime": 1792217064.899068,
+    "seen": 1792217268.0102763,
+    "ast_hash": "5149c2db478df96bb8b6de06485621e3",
+    "semantic_hash": "5149c2db478df96bb8b6de06485621e3"
+  }
+}

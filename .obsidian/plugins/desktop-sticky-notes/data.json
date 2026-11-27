@@ -1,0 +1,17 @@
+{
+  "defaultFolder": "",
+  "defaultNoteColor": "#fff3a3",
+  "globalToggleShortcuts": {
+    "linux": "Super+F10",
+    "macos": "Option+F10",
+    "windows": "Super+F10"
+  },
+  "topLevelNotePath": "file:C:/Users/USER/Desktop/ARCH-SETUP-GUIDE.md",
+  "topLevelWindowPosition": null,
+  "colorsByPath": {
+    "ARCH-TEMPLATE-GUIDE.md": "#030202"
+  },
+  "stickyNoteLeafIds": [
+    "afb5ca97ec9ea4f5"
+  ]
+}

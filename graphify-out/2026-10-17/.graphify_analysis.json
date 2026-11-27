@@ -1,0 +1,170 @@
+{
+  "communities": {
+    "0": [
+      "agents_skills_wizard_template",
+      "agents_skills_wizard_template_confirm",
+      "agents_skills_wizard_template_run_wizard",
+      "agents_skills_wizard_template_say",
+      "agents_skills_wizard_template_sh__entry",
+      "agents_skills_wizard_template_step",
+      "agents_skills_wizard_template_write_env"
+    ],
+    "1": [
+      "agents_skills_wizard_template_banner",
+      "agents_skills_wizard_template_clear",
+      "agents_skills_wizard_template_finish",
+      "agents_skills_wizard_template_note",
+      "agents_skills_wizard_template_pause",
+      "agents_skills_wizard_template_stage"
+    ],
+    "2": [
+      "agents_skills_diagnosing_bugs_scripts_hitl_loop_template",
+      "agents_skills_diagnosing_bugs_scripts_hitl_loop_template_capture",
+      "agents_skills_diagnosing_bugs_scripts_hitl_loop_template_sh__entry",
+      "agents_skills_diagnosing_bugs_scripts_hitl_loop_template_step"
+    ],
+    "3": [
+      "agents_skills_wizard_template_open_url",
+      "agents_skills_wizard_template_set_secret",
+      "agents_skills_wizard_template_set_var",
+      "agents_skills_wizard_template_warn"
+    ],
+    "4": [
+      "agents_skills_wizard_template_ask",
+      "agents_skills_wizard_template_ask_secret",
+      "agents_skills_wizard_template_existing"
+    ],
+    "5": [
+      "agents_skills_git_guardrails_claude_code_scripts_block_dangerous_git",
+      "agents_skills_git_guardrails_claude_code_scripts_block_dangerous_git_sh__entry"
+    ],
+    "6": [
+      "agents_skills_setup_ts_deep_modules_dependency_cruiser_config",
+      "dependency_cruiser"
+    ]
+  },
+  "cohesion": {
+    "0": 0.47619047619047616,
+    "1": 0.3333333333333333,
+    "2": 0.8333333333333334,
+    "3": 0.5,
+    "4": 0.6666666666666666,
+    "5": 1.0,
+    "6": 1.0
+  },
+  "gods": [
+    {
+      "id": "agents_skills_wizard_template_run_wizard",
+      "label": "run_wizard()",
+      "degree": 12
+    },
+    {
+      "id": "agents_skills_wizard_template_finish",
+      "label": "finish()",
+      "degree": 5
+    },
+    {
+      "id": "agents_skills_wizard_template_warn",
+      "label": "warn()",
+      "degree": 5
+    },
+    {
+      "id": "agents_skills_wizard_template_banner",
+      "label": "banner()",
+      "degree": 4
+    },
+    {
+      "id": "agents_skills_wizard_template_clear",
+      "label": "_clear()",
+      "degree": 4
+    },
+    {
+      "id": "agents_skills_wizard_template_stage",
+      "label": "stage()",
+      "degree": 3
+    },
+    {
+      "id": "agents_skills_diagnosing_bugs_scripts_hitl_loop_template_sh__entry",
+      "label": "hitl-loop.template.sh script",
+      "degree": 3
+    },
+    {
+      "id": "agents_skills_wizard_template_open_url",
+      "label": "open_url()",
+      "degree": 3
+    },
+    {
+      "id": "agents_skills_wizard_template_set_secret",
+      "label": "set_secret()",
+      "degree": 3
+    },
+    {
+      "id": "agents_skills_wizard_template_ask",
+      "label": "ask()",
+      "degree": 3
+    }
+  ],
+  "surprises": [
+    {
+      "source": "run_wizard()",
+      "target": "ask()",
+      "source_files": [
+        ".agents/skills/wizard/template.sh",
+        ".agents/skills/wizard/template.sh"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "note": "Bridges community 0 → community 4"
+    },
+    {
+      "source": "run_wizard()",
+      "target": "banner()",
+      "source_files": [
+        ".agents/skills/wizard/template.sh",
+        ".agents/skills/wizard/template.sh"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "note": "Bridges community 0 → community 1"
+    },
+    {
+      "source": "run_wizard()",
+      "target": "open_url()",
+      "source_files": [
+        ".agents/skills/wizard/template.sh",
+        ".agents/skills/wizard/template.sh"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "note": "Bridges community 0 → community 3"
+    },
+    {
+      "source": "finish()",
+      "target": "warn()",
+      "source_files": [
+        ".agents/skills/wizard/template.sh",
+        ".agents/skills/wizard/template.sh"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "note": "Bridges community 1 → community 3"
+    }
+  ],
+  "questions": [
+    {
+      "type": "bridge_node",
+      "question": "Why does `run_wizard()` connect `template.sh` to `finish`, `warn`, `ask`?",
+      "why": "High betweenness centrality (0.075) - this node is a cross-community bridge."
+    },
+    {
+      "type": "bridge_node",
+      "question": "Why does `finish()` connect `finish` to `template.sh`, `warn`?",
+      "why": "High betweenness centrality (0.007) - this node is a cross-community bridge."
+    },
+    {
+      "type": "bridge_node",
+      "question": "Why does `warn()` connect `warn` to `template.sh`, `finish`?",
+      "why": "High betweenness centrality (0.007) - this node is a cross-community bridge."
+    }
+  ]
+}

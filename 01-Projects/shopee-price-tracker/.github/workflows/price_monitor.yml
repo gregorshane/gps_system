@@ -1,0 +1,47 @@
+name: Shopee Price Monitor 24/7
+
+on:
+  schedule:
+    # Runs every 30 minutes at minutes 15 and 45 (offset avoids GitHub top-of-the-hour queue congestion)
+    - cron: '15,45 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-price:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Run Shopee Price Tracker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SHOPEE_URL: "https://shopee.ph/product/6126403/9000336239"
+          SHOPEE_SHORT_LINK: "https://ph.shp.ee/FUjUmUmf"
+          TARGET_MODEL_ID: "226195374445"
+        run: python tracker.py
+
+      - name: Commit and Push Price History
+        run: |
+          if [ -f last_price.json ]; then
+            git config --global user.name "github-actions[bot]"
+            git config --global user.email "github-actions[bot]@users.noreply.github.com"
+            git add last_price.json
+            git diff --staged --quiet || (git commit -m "chore: update last price history [skip ci]" && git push)
+          fi
