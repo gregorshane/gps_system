@@ -6,12 +6,61 @@ from collections import defaultdict
 from pathlib import Path
 from openpyxl.styles import Font, Alignment, PatternFill, Side, Border
 from openpyxl.utils import get_column_letter
+from telematics_system.config.settings import validate_masterfile_for_task
 
 FILL_YELLOW = PatternFill(start_color="FFFF00", end_color="FFFF00", fill_type="solid")
 FONT_HEADER = Font(name="Calibri", size=10, bold=True)
 FONT_DATA = Font(name="Calibri", size=10, bold=False)
 ALIGN_CENTER = Alignment(horizontal="center", vertical="center")
 ALIGN_LEFT = Alignment(horizontal="left", vertical="center")
+
+class MasterfileTypeMismatchError(ValueError):
+    """Raised when target masterfile filename does not match active report task (VAL-01 / VAL-02)."""
+    pass
+
+class HeaderSchemaMismatchError(ValueError):
+    """Raised when target worksheet column headers do not match module schema (VAL-04)."""
+    pass
+
+def validate_sheet_headers_for_task(ws, expected_task: str) -> tuple[bool, str]:
+    """
+    Secondary Defense (VAL-04): Verifies that target worksheet column headers match
+    the expected column structure for that module before appending or writing.
+    Authority: System Addendum v3, Section 2.1 (Nov 27, 2026).
+    """
+    if ws.max_row < 1:
+        return True, ""
+        
+    first_row_vals = [str(cell.value or "").strip().lower() for cell in ws[1] if cell.value is not None]
+    if not first_row_vals:
+        return True, ""
+        
+    norm_task = "Out of Route" if expected_task in ("OOR", "OFR", "Out of Route") else expected_task
+    
+    has_speed = any("speed" in v for v in first_row_vals)
+    has_idle_kw = any("idle" in v or "idling" in v or "engine idle" in v for v in first_row_vals)
+    has_oor_kw = any("zone position" in v or "out of route" in v or "ofr" in v for v in first_row_vals)
+    
+    if norm_task == "Overspeeding":
+        if has_idle_kw and not has_speed:
+            return False, f"Header Schema Mismatch (VAL-04): Sheet '{ws.title}' has Idle headers and cannot accept Overspeeding data."
+        if has_oor_kw and not has_speed:
+            return False, f"Header Schema Mismatch (VAL-04): Sheet '{ws.title}' has Out of Route headers and cannot accept Overspeeding data."
+            
+    elif norm_task == "Idle":
+        if has_speed:
+            return False, f"Header Schema Mismatch (VAL-04): Sheet '{ws.title}' has Overspeeding Speed headers and cannot accept Idle data."
+        if has_oor_kw:
+            return False, f"Header Schema Mismatch (VAL-04): Sheet '{ws.title}' has Out of Route headers and cannot accept Idle data."
+            
+    elif norm_task == "Out of Route":
+        if has_speed:
+            return False, f"Header Schema Mismatch (VAL-04): Sheet '{ws.title}' has Overspeeding Speed headers and cannot accept Out of Route data."
+        if has_idle_kw:
+            return False, f"Header Schema Mismatch (VAL-04): Sheet '{ws.title}' has Idle headers and cannot accept Out of Route data."
+            
+    return True, ""
+
 
 def parse_duration_to_seconds(dur_str: str) -> int:
     s = str(dur_str).strip()
@@ -210,6 +259,12 @@ def merge_and_write_fs_overspeeding_sheet(ws, new_records: list):
 def build_overspeeding_sheet(master_path: str, sheet_name: str, records: list, fleet: str) -> bool:
     fleet_upper = fleet.upper()
     master_p = Path(master_path)
+
+    # Pre-Commit Masterfile Type & Filename Guardrail (VAL-01, VAL-02, VAL-03)
+    is_valid, inf_type, err_msg = validate_masterfile_for_task(fleet, "Overspeeding", master_p)
+    if not is_valid:
+        raise MasterfileTypeMismatchError(err_msg)
+
     master_p.parent.mkdir(parents=True, exist_ok=True)
 
     if master_p.exists():
@@ -222,6 +277,10 @@ def build_overspeeding_sheet(master_path: str, sheet_name: str, records: list, f
     if fleet_upper in ("FIVE STAR", "FS"):
         if sheet_name in wb.sheetnames:
             ws = wb[sheet_name]
+            h_valid, h_err = validate_sheet_headers_for_task(ws, "Overspeeding")
+            if not h_valid:
+                wb.close()
+                raise HeaderSchemaMismatchError(h_err)
         else:
             ws = wb.create_sheet(title=sheet_name)
         merge_and_write_fs_overspeeding_sheet(ws, records)
@@ -231,6 +290,10 @@ def build_overspeeding_sheet(master_path: str, sheet_name: str, records: list, f
 
     if sheet_name in wb.sheetnames:
         ws = wb[sheet_name]
+        h_valid, h_err = validate_sheet_headers_for_task(ws, "Overspeeding")
+        if not h_valid:
+            wb.close()
+            raise HeaderSchemaMismatchError(h_err)
         ws.delete_rows(1, ws.max_row + 1)
     else:
         ws = wb.create_sheet(title=sheet_name)
@@ -314,8 +377,14 @@ def build_overspeeding_sheet(master_path: str, sheet_name: str, records: list, f
     wb.close()
     return True
 
-def append_oor_records_to_master(master_path: str, sheet_name: str, records: list, is_cartrack: bool) -> bool:
+def append_oor_records_to_master(master_path: str, sheet_name: str, records: list, is_cartrack: bool, company: str = "Five Star") -> bool:
     master_p = Path(master_path)
+
+    # Pre-Commit Masterfile Type & Filename Guardrail (VAL-01, VAL-02, VAL-03)
+    is_valid, inf_type, err_msg = validate_masterfile_for_task(company, "Out of Route", master_p)
+    if not is_valid:
+        raise MasterfileTypeMismatchError(err_msg)
+
     master_p.parent.mkdir(parents=True, exist_ok=True)
 
     if master_p.exists():
@@ -327,6 +396,10 @@ def append_oor_records_to_master(master_path: str, sheet_name: str, records: lis
 
     if sheet_name in wb.sheetnames:
         ws = wb[sheet_name]
+        h_valid, h_err = validate_sheet_headers_for_task(ws, "Out of Route")
+        if not h_valid:
+            wb.close()
+            raise HeaderSchemaMismatchError(h_err)
     else:
         ws = wb.create_sheet(title=sheet_name)
         if is_cartrack:
@@ -429,6 +502,12 @@ def build_multi_date_overspeeding_sheets(master_path: str, date_records_map: dic
     """
     fleet_upper = fleet.upper()
     master_p = Path(master_path)
+
+    # Pre-Commit Masterfile Type & Filename Guardrail (VAL-01, VAL-02, VAL-03)
+    is_valid, inf_type, err_msg = validate_masterfile_for_task(fleet, "Overspeeding", master_p)
+    if not is_valid:
+        raise MasterfileTypeMismatchError(err_msg)
+
     master_p.parent.mkdir(parents=True, exist_ok=True)
 
     if master_p.exists():
@@ -533,3 +612,109 @@ def build_multi_date_overspeeding_sheets(master_path: str, date_records_map: dic
     wb.save(master_p)
     wb.close()
     return created_tabs
+
+
+def append_fs_idle_records_to_master(master_path: str, sheet_name: str, records: list, company: str = "Five Star") -> bool:
+    """
+    Appends cleaned Five Star Idle records into the masterfile sheet (e.g. 'Nov 18')
+    strictly adhering to the 12-column layout (Cols A to L) defined in SOP v2 (Nov 27, 2026).
+    Columns:
+    Col A: #
+    Col B: Remarks
+    Col C: Line
+    Col D: Route
+    Col E: Bus No.
+    Col F: GPS Provider
+    Col G: Date
+    Col H: Time
+    Col I: Place
+    Col J: Geofence
+    Col K: Duration
+    Col L: Geofence 2
+    """
+    master_p = Path(master_path)
+
+    # Pre-Commit Masterfile Type & Filename Guardrail (VAL-01, VAL-02, VAL-03)
+    is_valid, inf_type, err_msg = validate_masterfile_for_task(company, "Idle", master_p)
+    if not is_valid:
+        raise MasterfileTypeMismatchError(err_msg)
+
+    master_p.parent.mkdir(parents=True, exist_ok=True)
+
+    if master_p.exists() and master_p.stat().st_size > 0:
+        wb = openpyxl.load_workbook(master_p)
+    else:
+        wb = openpyxl.Workbook()
+        if "Sheet" in wb.sheetnames:
+            wb.remove(wb["Sheet"])
+
+    headers = [
+        "#", "Remarks", "Line", "Route", "Bus No.", "GPS Provider",
+        "Date", "Time", "Place", "Geofence", "Duration", "Geofence 2"
+    ]
+
+    if sheet_name in wb.sheetnames:
+        ws = wb[sheet_name]
+        h_valid, h_err = validate_sheet_headers_for_task(ws, "Idle")
+        if not h_valid:
+            wb.close()
+            raise HeaderSchemaMismatchError(h_err)
+    else:
+        ws = wb.create_sheet(title=sheet_name)
+
+    # If sheet is empty or has fewer than 1 row with headers, populate headers
+    first_row_vals = [str(c.value or "").strip().lower() for c in ws[1]] if ws.max_row >= 1 else []
+    has_headers = any("#" in v or "line" in v for v in first_row_vals)
+
+    if not has_headers:
+        ws.delete_rows(1, ws.max_row + 1)
+        ws.append(headers)
+        for c_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=1, column=c_idx)
+            cell.font = FONT_HEADER
+            cell.alignment = ALIGN_CENTER
+        start_row = 2
+    else:
+        # Find next available row
+        start_row = ws.max_row + 1
+
+    for r_idx, r in enumerate(records, start_row):
+        vals = [
+            r.get("index", r_idx - 1),
+            r.get("remarks", "Idle"),
+            r.get("line", ""),
+            r.get("route", ""),
+            r.get("bus_no", ""),
+            r.get("provider", ""),
+            r.get("date", ""),
+            r.get("time", ""),
+            r.get("place", ""),
+            r.get("geofence", ""),
+            r.get("duration", ""),
+            r.get("geofence_2", "")
+        ]
+        ws.append(vals)
+        for c_idx in range(1, len(vals) + 1):
+            cell = ws.cell(row=ws.max_row, column=c_idx)
+            cell.font = FONT_DATA
+            cell.border = Border()  # No cell borders
+            if c_idx in [1, 2, 5, 6, 7, 8, 11, 12]:  # #, Remarks, Bus No, Provider, Date, Time, Duration, Geofence 2
+                cell.alignment = ALIGN_CENTER
+            else:
+                cell.alignment = ALIGN_LEFT
+
+    # Sequence Reset: ensure Column A is strictly numbered sequentially 1..N
+    for row_num in range(2, ws.max_row + 1):
+        ws.cell(row=row_num, column=1, value=row_num - 1)
+
+    # Auto-adjust column widths
+    for col in ws.columns:
+        col_cells = [str(c.value or "") for c in col]
+        max_len = max(len(c) for c in col_cells) if col_cells else 10
+        col_letter = get_column_letter(col[0].column)
+        ws.column_dimensions[col_letter].width = max(max_len + 3, 11)
+
+    wb.save(master_p)
+    wb.close()
+    return True
+

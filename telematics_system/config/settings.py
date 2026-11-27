@@ -47,8 +47,8 @@ COMPANY_DIRECTORIES = {
             "formatting": DIR_HAZEL / "OVERSPEEDING FS" / "FS Reports" / "AI Works" / "FS Overspeeding Report" / "November 2026"
         },
         "Idle": {
-            "raw": DIR_IDLE / "Downloads Idling Report 2026",
-            "formatting": DIR_IDLE / "Idle Report 2026"
+            "raw": (DIR_HAZEL / "IDLING REPORT - FS" / "AI Works" / "FS Idle Portal 2026" / "November 2026") if (DIR_HAZEL / "IDLING REPORT - FS" / "AI Works" / "FS Idle Portal 2026" / "November 2026").exists() else (DIR_HAZEL / "IDLING REPORT - FS" / "AI Works" / "FS Idle Portal 2026"),
+            "formatting": (DIR_HAZEL / "IDLING REPORT - FS" / "AI Works" / "FS Idle Report" / "November 2026") if (DIR_HAZEL / "IDLING REPORT - FS" / "AI Works" / "FS Idle Report" / "November 2026").exists() else (DIR_HAZEL / "IDLING REPORT - FS" / "AI Works" / "FS Idle Report")
         }
     },
     "CISCO": {
@@ -272,13 +272,44 @@ def resolve_target_masterfile(company: str, task: str, target_date: date) -> Pat
     elif task == "Idle":
         fmt_dir = COMPANY_DIRECTORIES.get(company, {}).get("Idle", {}).get("formatting", DIR_IDLE)
         m_full = target_date.strftime("%B")
-        filename = f"{company} Idle Report_{m_full}.xlsx"
+        
+        # 1. Check existing weekly masterfiles in formatting directory covering target_date
         if fmt_dir.exists():
+            candidates = []
+            for f in fmt_dir.glob("*.xlsx"):
+                if f.name.startswith("~$") or "ORIG" in f.name:
+                    continue
+                interval = parse_filename_date_interval(f.name)
+                if interval:
+                    d_start, d_end = interval
+                    if d_start <= target_date <= d_end:
+                        candidates.append((d_start, d_end, f))
+            if candidates:
+                candidates.sort(key=lambda x: (x[0], x[1]))
+                return candidates[0][2]
+
+            # 2. Check for month-based filename
             for f in fmt_dir.glob("*.xlsx"):
                 if f.name.startswith("~$") or "ORIG" in f.name:
                     continue
                 if m_full.lower() in f.name.lower():
                     return f
+
+        # 3. Default to weekly span filename
+        cycle_start = target_date
+        cycle_end = target_date + timedelta(days=6)
+        s_d = cycle_start.strftime("%d")
+        e_d = cycle_end.strftime("%d")
+        yr = target_date.year
+        if cycle_end.month != cycle_start.month:
+            date_span = f"{m_full} {s_d} - {cycle_end.strftime('%b')} {e_d}, {yr}"
+        else:
+            date_span = f"{m_full} {s_d}-{e_d}, {yr}"
+
+        if company in ("Five Star", "FS"):
+            filename = f"FS Idle Report from {date_span}-AI.xlsx"
+        else:
+            filename = f"{company} Idle Report_{m_full}.xlsx"
         return fmt_dir / filename
     else:
         # Out of Route (OOR)
@@ -302,3 +333,154 @@ def resolve_target_masterfile(company: str, task: str, target_date: date) -> Pat
                     return f
 
         return fmt_dir / filename
+
+
+# =========================================================================
+# SYSTEM ADDENDUM v3: PRE-COMMIT MASTERFILE & FILENAME VALIDATION GUARDRAIL
+# Authority: For Kian & Axcel - System Addendum v3 (Nov 27, 2026)
+# Rules: VAL-01, VAL-02, VAL-03
+# =========================================================================
+
+def infer_report_type_from_filename(filename: str) -> str:
+    """
+    Infers whether a given filename belongs to 'Idle', 'Overspeeding', or 'Out of Route'.
+    Authority: System Addendum v3 (Nov 27, 2026).
+    """
+    fn = str(filename or "").lower()
+    
+    # Check Idle first
+    if "idle" in fn or "idling" in fn:
+        return "Idle"
+        
+    # Check Out of Route / OFR / OOR
+    if "out of route" in fn or "out_of_route" in fn or re.search(r'(?i)\b(ofr|oor)\b', fn):
+        return "Out of Route"
+        
+    # Check Overspeeding / OS
+    if "overspeeding" in fn or re.search(r'(?i)(?:^|[\s_\-])os(?:[\s_\-\.]|$)', fn):
+        return "Overspeeding"
+        
+    return "Unknown"
+
+def validate_masterfile_for_task(company: str, task: str, target_file_path: str | Path) -> tuple[bool, str, str]:
+    """
+    Two-way validation gate comparing (A) active UI module / task and (B) target destination workbook filename.
+    Authority: System Addendum v3, VAL-01, VAL-02, VAL-03 (Nov 27, 2026).
+    
+    Returns:
+        (is_valid, inferred_type, error_message)
+    """
+    p = Path(target_file_path)
+    fn = p.name
+    fn_lower = fn.lower()
+    inferred_type = infer_report_type_from_filename(fn)
+    
+    norm_task = "Out of Route" if task in ("OOR", "OFR", "Out of Route") else task
+    
+    # 1. Module-Specific Token Matching (VAL-01, VAL-02)
+    if norm_task == "Overspeeding":
+        # Must contain 'Overspeeding' or standalone 'OS'
+        has_os = ("overspeeding" in fn_lower) or bool(re.search(r'(?i)(?:^|[\s_\-])os(?:[\s_\-\.]|$)', fn))
+        has_forbidden_idle = ("idle" in fn_lower) or ("idling" in fn_lower)
+        has_forbidden_oor = ("out of route" in fn_lower) or ("out_of_route" in fn_lower) or bool(re.search(r'(?i)\b(ofr|oor)\b', fn))
+        
+        if has_forbidden_idle or (not has_os and inferred_type == "Idle"):
+            err = (
+                f"Masterfile Type Mismatch: Active module is [Overspeeding], but target file [{fn}] "
+                f"belongs to [Idle]. Operation blocked to prevent wrong data transposition."
+            )
+            return False, "Idle", err
+            
+        if has_forbidden_oor or (not has_os and inferred_type == "Out of Route"):
+            err = (
+                f"Masterfile Type Mismatch: Active module is [Overspeeding], but target file [{fn}] "
+                f"belongs to [Out of Route]. Operation blocked to prevent wrong data transposition."
+            )
+            return False, "Out of Route", err
+            
+        if not has_os:
+            err = (
+                f"Masterfile Type Mismatch: Active module is [Overspeeding], but target file [{fn}] "
+                f"does not contain required 'Overspeeding' or 'OS' identifier."
+            )
+            return False, inferred_type, err
+
+    elif norm_task == "Idle":
+        # Must contain 'Idle' or 'Idling'
+        has_idle = ("idle" in fn_lower) or ("idling" in fn_lower)
+        has_forbidden_os = ("overspeeding" in fn_lower) or bool(re.search(r'(?i)(?:^|[\s_\-])os(?:[\s_\-\.]|$)', fn))
+        has_forbidden_oor = ("out of route" in fn_lower) or ("out_of_route" in fn_lower) or bool(re.search(r'(?i)\b(ofr|oor)\b', fn))
+        
+        if has_forbidden_os or (not has_idle and inferred_type == "Overspeeding"):
+            err = (
+                f"Masterfile Type Mismatch: Active module is [Idle], but target file [{fn}] "
+                f"belongs to [Overspeeding]. Operation blocked to prevent wrong data transposition."
+            )
+            return False, "Overspeeding", err
+            
+        if has_forbidden_oor or (not has_idle and inferred_type == "Out of Route"):
+            err = (
+                f"Masterfile Type Mismatch: Active module is [Idle], but target file [{fn}] "
+                f"belongs to [Out of Route]. Operation blocked to prevent wrong data transposition."
+            )
+            return False, "Out of Route", err
+            
+        if not has_idle:
+            err = (
+                f"Masterfile Type Mismatch: Active module is [Idle], but target file [{fn}] "
+                f"does not contain required 'Idle' or 'Idling' identifier."
+            )
+            return False, inferred_type, err
+
+    elif norm_task == "Out of Route":
+        # Must contain 'Out of Route', 'OFR', or 'OOR'
+        has_oor = ("out of route" in fn_lower) or ("out_of_route" in fn_lower) or bool(re.search(r'(?i)\b(ofr|oor)\b', fn))
+        has_forbidden_os = ("overspeeding" in fn_lower) or bool(re.search(r'(?i)(?:^|[\s_\-])os(?:[\s_\-\.]|$)', fn))
+        has_forbidden_idle = ("idle" in fn_lower) or ("idling" in fn_lower)
+        
+        if has_forbidden_os or (not has_oor and inferred_type == "Overspeeding"):
+            err = (
+                f"Masterfile Type Mismatch: Active module is [Out of Route], but target file [{fn}] "
+                f"belongs to [Overspeeding]. Operation blocked to prevent wrong data transposition."
+            )
+            return False, "Overspeeding", err
+            
+        if has_forbidden_idle or (not has_oor and inferred_type == "Idle"):
+            err = (
+                f"Masterfile Type Mismatch: Active module is [Out of Route], but target file [{fn}] "
+                f"belongs to [Idle]. Operation blocked to prevent wrong data transposition."
+            )
+            return False, "Idle", err
+            
+        if not has_oor:
+            err = (
+                f"Masterfile Type Mismatch: Active module is [Out of Route], but target file [{fn}] "
+                f"does not contain required 'Out of Route', 'OFR', or 'OOR' identifier."
+            )
+            return False, inferred_type, err
+
+    # 2. Company Prefix Cross-Check (VAL-03)
+    comp_kws = {
+        "CISCO": ["CISCO", "LCTI", "SQBLI", "SQLBI"],
+        "Five Star": ["FIVE STAR", "FIVESTAR", "_FS", "-FS", " FS", "FS "],
+        "BTCI": ["BTCI", "BATAAN"],
+        "FNLT": ["FNLT", "FIRST NORTH"],
+        "MDL": ["MDL", "MARIA DE LEON"]
+    }
+    
+    fn_upper = fn.upper()
+    
+    # Check if target filename matches other companies
+    for other_comp, kws in comp_kws.items():
+        if other_comp != company and any(k in fn_upper for k in kws):
+            # Special case for Five Star where FS is also checked
+            if company in ("Five Star", "FS") and other_comp in ("Five Star", "FS"):
+                continue
+            err = (
+                f"Company Masterfile Mismatch: Active company is [{company}], but target file [{fn}] "
+                f"contains identifiers for [{other_comp}]. Operation blocked to prevent cross-company contamination."
+            )
+            return False, inferred_type, err
+
+    return True, inferred_type, ""
+

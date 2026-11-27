@@ -16,6 +16,7 @@ import telematics_system.config.settings as _settings
 import telematics_system.connectors.vectras_client as _vclient
 import telematics_system.connectors.cartrack_client as _cclient
 import telematics_system.engine.oor_processor as _oor
+import telematics_system.engine.five_star_idle_processor as _fs_idle
 import telematics_system.engine.direction_engine as _dir
 import telematics_system.exporters.excel_builder as _xbuilder
 import telematics_system.automation.vectras_downloader as _vdown
@@ -24,6 +25,7 @@ importlib.reload(_settings)
 importlib.reload(_vclient)
 importlib.reload(_cclient)
 importlib.reload(_oor)
+importlib.reload(_fs_idle)
 importlib.reload(_dir)
 importlib.reload(_xbuilder)
 importlib.reload(_vdown)
@@ -32,7 +34,8 @@ from telematics_system.config.settings import (
     BASE_DIR, CARTRACK_API_URL, CARTRACK_USERNAME, CARTRACK_PASSWORD,
     VECTRAS_BASE_URL, VECTRAS_API_URL, VECTRAS_API_KEYS, VECTRAS_CREDENTIALS,
     COMPANY_DIRECTORIES, DEFAULT_FLEET_SIZES, FLEET_SIZE_DETAILS, DEFAULT_STARTING_RANGES,
-    resolve_weekly_masterfile, resolve_target_masterfile
+    resolve_weekly_masterfile, resolve_target_masterfile,
+    validate_masterfile_for_task, infer_report_type_from_filename
 )
 from telematics_system.analytics.dynamic_aggregator import get_company_telematics_summary, get_live_fleet_stats
 from telematics_system.connectors.cartrack_client import CartrackClient
@@ -40,7 +43,15 @@ from telematics_system.connectors.vectras_client import VectrasClient
 from telematics_system.automation.vectras_downloader import VectrasDownloader
 from telematics_system.engine.overspeeding_processor import process_overspeeding_records
 from telematics_system.engine.oor_processor import process_oor_records
-from telematics_system.exporters.excel_builder import build_overspeeding_sheet, append_oor_records_to_master, build_multi_date_overspeeding_sheets
+from telematics_system.engine.five_star_idle_processor import process_fs_idle_records
+from telematics_system.exporters.excel_builder import (
+    build_overspeeding_sheet,
+    append_oor_records_to_master,
+    build_multi_date_overspeeding_sheets,
+    append_fs_idle_records_to_master,
+    MasterfileTypeMismatchError,
+    HeaderSchemaMismatchError
+)
 from telematics_system.analytics.chart_generator import (
     generate_corridor_wow_chart,
     generate_behavioral_frequency_chart,
@@ -552,7 +563,48 @@ else:
                         wb_car = xlrd.open_workbook(file_contents=bytes_data)
                         ws_car = wb_car.sheet_by_index(0)
 
-                        if active_task == "OOR" or "cement_geo_report" in ws_car.name or "Geofence Visit" in str(ws_car.row_values(1) if ws_car.nrows > 1 else []):
+                        if active_task == "Idle" or "idle" in ws_car.name.lower() or "Idle Report Detail" in str(ws_car.row_values(2) if ws_car.nrows > 2 else []):
+                            cur_route, cur_bus = "Unknown", 0
+                            for r in range(ws_car.nrows):
+                                row = ws_car.row_values(r)
+                                for c_i, c in enumerate(row):
+                                    if "Vehicle Description" in str(c):
+                                        cand_desc = ""
+                                        if r + 1 < ws_car.nrows:
+                                            for off in [0, 1, 2, -1]:
+                                                if 0 <= c_i + off < ws_car.ncols:
+                                                    v = str(ws_car.cell_value(r + 1, c_i + off)).strip()
+                                                    if v and "Vehicle Description" not in v:
+                                                        cand_desc = v
+                                                        break
+                                        if cand_desc:
+                                            m = re.search(r"^([A-Za-z\s\.-]+?)\s*(\d+)$", cand_desc)
+                                            if m:
+                                                cur_route, cur_bus = m.group(1).strip(), int(m.group(2))
+                                            else:
+                                                m_num = re.search(r"\b(\d+)\b", cand_desc)
+                                                cur_bus = int(m_num.group(1)) if m_num else 0
+                                                cur_route = re.sub(r"\b\d+\b", "", cand_desc).strip() or "Unknown"
+
+                                # Cartrack Idle: Col 1: Start Time, Col 3: Local, Col 6: Geofence, Col 7: IdleTime
+                                val1 = ws_car.cell_value(r, 1) if ws_car.ncols > 1 else None
+                                if isinstance(val1, (int, float)) and val1 > 40000:
+                                    dt = xlrd.xldate_as_datetime(val1, wb_car.datemode)
+                                    d_str = dt.strftime("%Y-%m-%d")
+                                    t_str = dt.strftime("%H:%M:%S")
+                                    loc = str(ws_car.cell_value(r, 3) or "").strip()
+                                    geo = str(ws_car.cell_value(r, 6) or "").strip() if ws_car.ncols > 6 else ""
+                                    dur = str(ws_car.cell_value(r, 7) or "").strip() if ws_car.ncols > 7 else ""
+
+                                    file_events.append({
+                                        "route": cur_route, "bus_no": cur_bus,
+                                        "date": d_str, "time": t_str,
+                                        "place": loc, "geofence": geo,
+                                        "duration": dur,
+                                        "source_file": file_name,
+                                        "provider": "CARTRACK"
+                                    })
+                        elif active_task == "OOR" or "cement_geo_report" in ws_car.name or "Geofence Visit" in str(ws_car.row_values(1) if ws_car.nrows > 1 else []):
                             cur_geo = None
                             for r in range(ws_car.nrows):
                                 val0 = str(ws_car.cell_value(r, 0)).strip()
@@ -671,8 +723,33 @@ else:
 
                                 detail_table = tables[i+1]
                                 is_oor_table = ("Zone in" in detail_table.text_content() or active_task == "OOR")
+                                is_idle_table = (active_task == "Idle" or "engine idle" in detail_table.text_content().lower())
 
-                                for tr in detail_table.xpath(".//tr[td]"):
+                                if is_idle_table:
+                                    for tr in detail_table.xpath(".//tr"):
+                                        cells = [c.text_content().strip() for c in tr.xpath(".//td")]
+                                        if not cells or len(cells) < 6:
+                                            continue
+                                        # Only Stopped status rows
+                                        if cells[0].lower() != "stopped":
+                                            continue
+                                        if not re.match(r"^\d{4}-\d{2}-\d{2}", cells[1]):
+                                            continue
+                                        d_str = cells[1].split(" ")[0]
+                                        t_str = cells[1].split(" ")[1] if " " in cells[1] else ""
+                                        stop_pos = cells[4]
+                                        engine_idle = cells[5]
+
+                                        file_events.append({
+                                            "route": r_text, "bus_no": b_no,
+                                            "date": d_str, "time": t_str,
+                                            "duration": engine_idle,
+                                            "place": stop_pos, "geofence": "",
+                                            "source_file": file_name,
+                                            "provider": "VECTRAS"
+                                        })
+                                else:
+                                    for tr in detail_table.xpath(".//tr[td]"):
                                     cells = [c.text_content().strip() for c in tr.xpath(".//td")]
                                     if not cells or not re.match(r"^\d{4}-\d{2}-\d{2}", cells[0]):
                                         continue
@@ -819,8 +896,16 @@ else:
         with col_d2:
             target_masterfile = resolve_target_masterfile(active_comp, active_task, chosen_date)
             tab_name = chosen_date.strftime("%b %d").replace(" 0", " ")
-            if active_task == "Overspeeding":
+
+            # Pre-Commit Masterfile & Filename Validation (VAL-01, VAL-02, VAL-03)
+            is_valid_mf, inf_type, mf_err = validate_masterfile_for_task(active_comp, active_task, target_masterfile)
+
+            if not is_valid_mf:
+                st.error(f"⛔ **MASTERFILE TYPE GUARDRAIL BLOCKED (VAL-01 / VAL-02 / VAL-03):**\n\n{mf_err}")
+            elif active_task == "Overspeeding":
                 st.info(f"🎯 **Target Weekly Masterfile (7-Day Rolling Cycle):**\n`{target_masterfile.name}`\n\n📌 **Target Sheet Tab:** `{tab_name}` *(Historical tabs remain locked)*")
+            elif active_task == "Idle":
+                st.info(f"🎯 **Target Idle Masterfile:**\n`{target_masterfile.name}`\n\n📌 **Target Sheet Tab:** `{tab_name}` *(12-Column Idle Format)*")
             else:
                 current_records = raw_records if raw_records else []
                 is_cur_cartrack = any(r.get("provider") == "CARTRACK" or "car" in r.get("source_file", "").lower() for r in current_records) if current_records else False
@@ -953,13 +1038,51 @@ else:
 
             elif active_task == "Idle":
                 st.info(f"⏱️ **Idle Telematics Ingestion ({active_comp}):** Displaying {len(raw_records)} events from {date_display_span}.")
-                df_idle = pd.DataFrame(raw_records)
-                cols_idle = [c for c in ["route", "bus_no", "date", "time", "speed", "duration", "geofence", "place", "source_file"] if c in df_idle.columns]
-                st.dataframe(df_idle[cols_idle] if cols_idle else df_idle, use_container_width=True)
+
+                processed_idle = process_fs_idle_records(raw_records, chosen_date_str)
+                idle_summary = processed_idle["summary"]
+                retained_idle_records = processed_idle["records"]
+
+                col_m1, col_m2, col_m3, col_m4 = st.columns(4)
+                col_m1.metric("Total Raw Events", idle_summary["total_raw"])
+                col_m2.metric("Zero-Idle Purged", idle_summary["purged_zero"])
+                col_m3.metric("Threshold Purged (<= Allowed)", idle_summary["purged_compliant"])
+                col_m4.metric("Retained Idle Events", idle_summary["retained"])
+
+                df_idle = pd.DataFrame(retained_idle_records)
+                cols_idle = ["index", "remarks", "line", "route", "bus_no", "provider", "date", "time", "place", "geofence", "duration", "geofence_2"]
+                st.dataframe(df_idle[[c for c in cols_idle if c in df_idle.columns]], use_container_width=True)
+
                 st.markdown(f"#### 💾 4. Commit Idle to Masterfile (`{target_masterfile.name}`)")
-                if st.button(f"🚀 Start Work / Run Idle SOP Formatting & Append ({active_comp})", type="primary", use_container_width=True):
-                    st.success(f"🎉 **SUCCESS!** {len(raw_records)} idle telemetry records prepared for `{target_masterfile.name}`.")
-                    st.balloons()
+                btn_key_idle = f"btn_commit_idle_{active_comp}_{chosen_date_str}"
+                if st.button(f"🚀 Start Work / Run Idle SOP Formatting & Append ({active_comp})", key=btn_key_idle, type="primary", use_container_width=True):
+                    if not retained_idle_records:
+                        st.warning("Walang retained idle records na mai-append matapos ang SOP cleaning.")
+                    else:
+                        with st.spinner(f"Writing {len(retained_idle_records)} Five Star Idle rows to {target_masterfile.name}..."):
+                            try:
+                                # Resolve sheet title (e.g. 'Nov 18')
+                                dt_obj = datetime.datetime.strptime(chosen_date_str, "%Y-%m-%d").date() if chosen_date_str else datetime.date.today()
+                                sheet_title = dt_obj.strftime("%b %d")
+                                if target_masterfile.exists():
+                                    try:
+                                        wb_check = openpyxl.load_workbook(target_masterfile, read_only=True)
+                                        cand_titles = [sheet_title, dt_obj.strftime("%B %d"), dt_obj.strftime("%b %e").replace("  ", " ")]
+                                        for cand in cand_titles:
+                                            if cand in wb_check.sheetnames:
+                                                sheet_title = cand
+                                                break
+                                        wb_check.close()
+                                    except Exception:
+                                        pass
+
+                                append_fs_idle_records_to_master(str(target_masterfile), sheet_title, retained_idle_records)
+                                st.success(f"🎉 **SUCCESS!** {len(retained_idle_records)} Five Star idle records appended to:\n`{target_masterfile}` [{sheet_title}] strictly adhering to 12-column SOP v2 layout.")
+                                st.balloons()
+                            except PermissionError:
+                                st.error(f"Permission denied on {target_masterfile.name}. The workbook appears to be open in Excel. Please save/close the file in Excel or run the surgical close script and try again.")
+                            except Exception as e:
+                                st.error(f"Error saving to Five Star Idle masterfile: {e}")
 
             else:
                 # Process Overspeeding
