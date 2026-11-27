@@ -38,11 +38,11 @@ def validate_sheet_headers_for_task(ws, expected_task: str) -> tuple[bool, str]:
     norm_task = "Out of Route" if expected_task in ("OOR", "OFR", "Out of Route") else expected_task
     
     has_speed = any("speed" in v for v in first_row_vals)
-    has_idle_kw = any("idle" in v or "idling" in v or "engine idle" in v for v in first_row_vals)
+    has_idle_kw = any("idle" in v or "idling" in v or "engine idle" in v or "gps provider" in v or "geofence 2" in v for v in first_row_vals)
     has_oor_kw = any("zone position" in v or "out of route" in v or "ofr" in v for v in first_row_vals)
     
     if norm_task == "Overspeeding":
-        if has_idle_kw and not has_speed:
+        if has_idle_kw or not has_speed:
             return False, f"Header Schema Mismatch (VAL-04): Sheet '{ws.title}' has Idle headers and cannot accept Overspeeding data."
         if has_oor_kw and not has_speed:
             return False, f"Header Schema Mismatch (VAL-04): Sheet '{ws.title}' has Out of Route headers and cannot accept Overspeeding data."

@@ -750,48 +750,48 @@ else:
                                         })
                                 else:
                                     for tr in detail_table.xpath(".//tr[td]"):
-                                    cells = [c.text_content().strip() for c in tr.xpath(".//td")]
-                                    if not cells or not re.match(r"^\d{4}-\d{2}-\d{2}", cells[0]):
-                                        continue
-                                    d_str = cells[0].split(" ")[0]
-                                    t_str = cells[0].split(" ")[1] if " " in cells[0] else ""
+                                        cells = [c.text_content().strip() for c in tr.xpath(".//td")]
+                                        if not cells or not re.match(r"^\d{4}-\d{2}-\d{2}", cells[0]):
+                                            continue
+                                        d_str = cells[0].split(" ")[0]
+                                        t_str = cells[0].split(" ")[1] if " " in cells[0] else ""
 
-                                    if is_oor_table:
-                                        geo = cells[5] if len(cells) > 5 else ""
-                                        pos = cells[6] if len(cells) > 6 else ""
-                                        file_events.append({
-                                             "route": r_text, "bus_no": b_no,
-                                             "date": d_str, "time": t_str,
-                                             "geofence": geo, "position": pos,
-                                             "source_file": file_name,
-                                             "provider": "VECTRAS"
-                                         })
-                                    else:
-                                        m_coords = re.search(r"(\d+\.\d+\s*°,\s*\d+\.\d+\s*°)", cells[5] if len(cells) > 5 else "")
-                                        if m_coords:
-                                            coords = m_coords.group(1).strip()
-                                            place = (cells[5] if len(cells) > 5 else "").replace(coords, "").strip(" -:,")
-                                            m_lat = re.search(r"([\d\.]+)\s*°,\s*([\d\.]+)\s*°", coords)
-                                            lat = float(m_lat.group(1)) if m_lat else None
-                                            lon = float(m_lat.group(2)) if m_lat else None
+                                        if is_oor_table:
+                                            geo = cells[5] if len(cells) > 5 else ""
+                                            pos = cells[6] if len(cells) > 6 else ""
+                                            file_events.append({
+                                                 "route": r_text, "bus_no": b_no,
+                                                 "date": d_str, "time": t_str,
+                                                 "geofence": geo, "position": pos,
+                                                 "source_file": file_name,
+                                                 "provider": "VECTRAS"
+                                             })
                                         else:
-                                            parts = cells[5].split(" - ", 1) if len(cells) > 5 else ["", ""]
-                                            coords = parts[0].strip() if len(parts) > 1 else ""
-                                            place = parts[1].strip() if len(parts) > 1 else (cells[5].strip() if len(cells) > 5 else "")
-                                            m_lat = re.search(r"([\d\.]+)\s*°,\s*([\d\.]+)\s*°", coords)
-                                            lat = float(m_lat.group(1)) if m_lat else None
-                                            lon = float(m_lat.group(2)) if m_lat else None
-                                        s_clean = cells[3].replace("kph", "").replace("km/h", "").strip() if len(cells) > 3 else "0"
-                                        spd = int(s_clean) if s_clean.isdigit() else 0
+                                            m_coords = re.search(r"(\d+\.\d+\s*°,\s*\d+\.\d+\s*°)", cells[5] if len(cells) > 5 else "")
+                                            if m_coords:
+                                                coords = m_coords.group(1).strip()
+                                                place = (cells[5] if len(cells) > 5 else "").replace(coords, "").strip(" -:,")
+                                                m_lat = re.search(r"([\d\.]+)\s*°,\s*([\d\.]+)\s*°", coords)
+                                                lat = float(m_lat.group(1)) if m_lat else None
+                                                lon = float(m_lat.group(2)) if m_lat else None
+                                            else:
+                                                parts = cells[5].split(" - ", 1) if len(cells) > 5 else ["", ""]
+                                                coords = parts[0].strip() if len(parts) > 1 else ""
+                                                place = parts[1].strip() if len(parts) > 1 else (cells[5].strip() if len(cells) > 5 else "")
+                                                m_lat = re.search(r"([\d\.]+)\s*°,\s*([\d\.]+)\s*°", coords)
+                                                lat = float(m_lat.group(1)) if m_lat else None
+                                                lon = float(m_lat.group(2)) if m_lat else None
+                                            s_clean = cells[3].replace("kph", "").replace("km/h", "").strip() if len(cells) > 3 else "0"
+                                            spd = int(s_clean) if s_clean.isdigit() else 0
 
-                                        file_events.append({
-                                            "route": r_text, "bus_no": b_no,
-                                            "date": d_str, "time": t_str,
-                                            "speed": spd, "duration": cells[2] if len(cells) > 2 else "",
-                                            "coords": coords, "place": place, "lat": lat, "lon": lon,
-                                            "source_file": file_name,
-                                            "provider": "VECTRAS"
-                                        })
+                                            file_events.append({
+                                                "route": r_text, "bus_no": b_no,
+                                                "date": d_str, "time": t_str,
+                                                "speed": spd, "duration": cells[2] if len(cells) > 2 else "",
+                                                "coords": coords, "place": place, "lat": lat, "lon": lon,
+                                                "source_file": file_name,
+                                                "provider": "VECTRAS"
+                                            })
 
                     # Fleet / Company Signature Verification Guard (Path Storage Isolation)
                     buses_in_file = [r["bus_no"] for r in file_events if r.get("bus_no")]
@@ -1014,27 +1014,32 @@ else:
                         st.markdown(f"#### 💾 4. Commit {p_label} to Masterfile (`{sheet_title}`)")
                         btn_key = f"btn_commit_oor_{p_label}_{chosen_date_str}"
                         if st.button(f"🚀 Start Work / Run OOR SOP Formatting & Append ({p_label} → {sheet_title})", key=btn_key, type="primary", use_container_width=True):
-                            with st.spinner(f"Writing {p_label} OOR rows to {target_masterfile.name} [{sheet_title}]..."):
-                                try:
-                                    if target_masterfile.exists():
-                                        try:
-                                            wb_check = openpyxl.load_workbook(target_masterfile, read_only=True)
-                                            target_candidates = [sheet_title, month_full, f"{month_abbr} Car Summ", f"{month_abbr} Vec Summ", "Out-of-Route"]
-                                            for cand in target_candidates:
-                                                if cand in wb_check.sheetnames:
-                                                    sheet_title = cand
-                                                    break
-                                            wb_check.close()
-                                        except Exception:
-                                            pass
+                            if not is_valid_mf:
+                                st.error(f"⛔ **Operation Blocked (VAL-01 / VAL-02):** {mf_err}")
+                            else:
+                                with st.spinner(f"Writing {p_label} OOR rows to {target_masterfile.name} [{sheet_title}]..."):
+                                    try:
+                                        if target_masterfile.exists():
+                                            try:
+                                                wb_check = openpyxl.load_workbook(target_masterfile, read_only=True)
+                                                target_candidates = [sheet_title, month_full, f"{month_abbr} Car Summ", f"{month_abbr} Vec Summ", "Out-of-Route"]
+                                                for cand in target_candidates:
+                                                    if cand in wb_check.sheetnames:
+                                                        sheet_title = cand
+                                                        break
+                                                wb_check.close()
+                                            except Exception:
+                                                pass
 
-                                    append_oor_records_to_master(str(target_masterfile), sheet_title, retained_records, is_cartrack=is_cartrack)
-                                    st.success(f"🎉 **SUCCESS!** Output appended to:\n`{target_masterfile}` [{sheet_title}] with 4-level sorting & NB/SB classification.")
-                                    st.balloons()
-                                except PermissionError:
-                                    st.error(f"Permission denied on {target_masterfile.name}. The workbook appears to be open in Excel. Please save/close the file in Excel or run the surgical close script and try again.")
-                                except Exception as e:
-                                    st.error(f"Error saving to OOR masterfile: {e}")
+                                        append_oor_records_to_master(str(target_masterfile), sheet_title, retained_records, is_cartrack=is_cartrack, company=active_comp)
+                                        st.success(f"🎉 **SUCCESS!** Output appended to:\n`{target_masterfile}` [{sheet_title}] with 4-level sorting & NB/SB classification.")
+                                        st.balloons()
+                                    except (MasterfileTypeMismatchError, HeaderSchemaMismatchError) as e:
+                                        st.error(f"⛔ **Masterfile Guardrail Violation:** {e}")
+                                    except PermissionError:
+                                        st.error(f"Permission denied on {target_masterfile.name}. The workbook appears to be open in Excel. Please save/close the file in Excel or run the surgical close script and try again.")
+                                    except Exception as e:
+                                        st.error(f"Error saving to OOR masterfile: {e}")
 
             elif active_task == "Idle":
                 st.info(f"⏱️ **Idle Telematics Ingestion ({active_comp}):** Displaying {len(raw_records)} events from {date_display_span}.")
@@ -1056,7 +1061,9 @@ else:
                 st.markdown(f"#### 💾 4. Commit Idle to Masterfile (`{target_masterfile.name}`)")
                 btn_key_idle = f"btn_commit_idle_{active_comp}_{chosen_date_str}"
                 if st.button(f"🚀 Start Work / Run Idle SOP Formatting & Append ({active_comp})", key=btn_key_idle, type="primary", use_container_width=True):
-                    if not retained_idle_records:
+                    if not is_valid_mf:
+                        st.error(f"⛔ **Operation Blocked (VAL-01 / VAL-02):** {mf_err}")
+                    elif not retained_idle_records:
                         st.warning("Walang retained idle records na mai-append matapos ang SOP cleaning.")
                     else:
                         with st.spinner(f"Writing {len(retained_idle_records)} Five Star Idle rows to {target_masterfile.name}..."):
@@ -1076,9 +1083,11 @@ else:
                                     except Exception:
                                         pass
 
-                                append_fs_idle_records_to_master(str(target_masterfile), sheet_title, retained_idle_records)
+                                append_fs_idle_records_to_master(str(target_masterfile), sheet_title, retained_idle_records, company=active_comp)
                                 st.success(f"🎉 **SUCCESS!** {len(retained_idle_records)} Five Star idle records appended to:\n`{target_masterfile}` [{sheet_title}] strictly adhering to 12-column SOP v2 layout.")
                                 st.balloons()
+                            except (MasterfileTypeMismatchError, HeaderSchemaMismatchError) as e:
+                                st.error(f"⛔ **Masterfile Guardrail Violation:** {e}")
                             except PermissionError:
                                 st.error(f"Permission denied on {target_masterfile.name}. The workbook appears to be open in Excel. Please save/close the file in Excel or run the surgical close script and try again.")
                             except Exception as e:
@@ -1114,37 +1123,47 @@ else:
 
                     btn_multi_label = f"🚀 Start Work / Run Daily SOP Formatting (Generate Separate Tabs: {', '.join(tab_names_preview)})"
                     if st.button(btn_multi_label, type="primary", key="btn_commit_multi_date_daily", use_container_width=True):
-                        with st.spinner(f"Generating separate daily sheet tabs in {target_masterfile.name}..."):
-                            try:
-                                date_records_map = {}
-                                for d_key in sorted(all_detected_dates):
-                                    d_obj = datetime.datetime.strptime(d_key, "%Y-%m-%d").date()
-                                    t_tab = d_obj.strftime("%b %d").replace(" 0", " ")
-                                    d_records = raw_parsed_by_date.get(d_key, [])
-                                    d_processed = process_overspeeding_records(d_records, active_comp, d_key)
-                                    date_records_map[t_tab] = d_processed["records"]
+                        if not is_valid_mf:
+                            st.error(f"⛔ **Operation Blocked (VAL-01 / VAL-02):** {mf_err}")
+                        else:
+                            with st.spinner(f"Generating separate daily sheet tabs in {target_masterfile.name}..."):
+                                try:
+                                    date_records_map = {}
+                                    for d_key in sorted(all_detected_dates):
+                                        d_obj = datetime.datetime.strptime(d_key, "%Y-%m-%d").date()
+                                        t_tab = d_obj.strftime("%b %d").replace(" 0", " ")
+                                        d_records = raw_parsed_by_date.get(d_key, [])
+                                        d_processed = process_overspeeding_records(d_records, active_comp, d_key)
+                                        date_records_map[t_tab] = d_processed["records"]
 
-                                created = build_multi_date_overspeeding_sheets(str(target_masterfile), date_records_map, active_comp)
-                                st.success(f"🎉 **SUCCESS!** Nalikha ang {len(created)} hiwalay na daily sheet tabs sa:\n`{target_masterfile}`\n\n📌 **Generated Tabs:** {', '.join([f'`{t}`' for t in created])} (lahat may #FFFF00 yellow peak highlights, 4-level sorting, at 0 extra borders).")
-                                st.balloons()
-                            except PermissionError:
-                                st.error(f"Permission denied on {target_masterfile.name}. The workbook appears to be open in Excel. Please save/close the file in Excel and try again.")
-                            except Exception as e:
-                                st.error(f"Error generating daily sheets: {e}")
+                                    created = build_multi_date_overspeeding_sheets(str(target_masterfile), date_records_map, active_comp)
+                                    st.success(f"🎉 **SUCCESS!** Nalikha ang {len(created)} hiwalay na daily sheet tabs sa:\n`{target_masterfile}`\n\n📌 **Generated Tabs:** {', '.join([f'`{t}`' for t in created])} (lahat may #FFFF00 yellow peak highlights, 4-level sorting, at 0 extra borders).")
+                                    st.balloons()
+                                except (MasterfileTypeMismatchError, HeaderSchemaMismatchError) as e:
+                                    st.error(f"⛔ **Masterfile Guardrail Violation:** {e}")
+                                except PermissionError:
+                                    st.error(f"Permission denied on {target_masterfile.name}. The workbook appears to be open in Excel. Please save/close the file in Excel and try again.")
+                                except Exception as e:
+                                    st.error(f"Error generating daily sheets: {e}")
                 else:
                     st.markdown(f"#### ⚡ 4. Daily Report Generation ('{tab_name}')")
                     st.caption(f"Awtomatikong gagawa ng daily sheet tab '{tab_name}' sa Weekly Masterfile ayon sa opisyal na SOP addendum.")
 
                     if st.button(f"🚀 Start Work / Run Daily SOP Formatting (Generate Tab: '{tab_name}')", type="primary", key="btn_commit_single_daily", use_container_width=True):
-                        with st.spinner(f"Writing formatted rows to {target_masterfile.name} [{tab_name}]..."):
-                            try:
-                                build_overspeeding_sheet(str(target_masterfile), tab_name, records, active_comp)
-                                st.success(f"🎉 **SUCCESS!** Output written to:\n`{target_masterfile}`\n\nSheet tab **'{tab_name}'** generated with exact SOP rules (0 borders, #FFFF00 yellow peak speed cells, sorted order).")
-                                st.balloons()
-                            except PermissionError:
-                                st.error(f"Permission denied on {target_masterfile.name}. The workbook appears to be open in Excel. Please save/close the file in Excel and try again.")
-                            except Exception as e:
-                                st.error(f"Error saving to Excel masterfile: {e}")
+                        if not is_valid_mf:
+                            st.error(f"⛔ **Operation Blocked (VAL-01 / VAL-02):** {mf_err}")
+                        else:
+                            with st.spinner(f"Writing formatted rows to {target_masterfile.name} [{tab_name}]..."):
+                                try:
+                                    build_overspeeding_sheet(str(target_masterfile), tab_name, records, active_comp)
+                                    st.success(f"🎉 **SUCCESS!** Output written to:\n`{target_masterfile}`\n\nSheet tab **'{tab_name}'** generated with exact SOP rules (0 borders, #FFFF00 yellow peak speed cells, sorted order).")
+                                    st.balloons()
+                                except (MasterfileTypeMismatchError, HeaderSchemaMismatchError) as e:
+                                    st.error(f"⛔ **Masterfile Guardrail Violation:** {e}")
+                                except PermissionError:
+                                    st.error(f"Permission denied on {target_masterfile.name}. The workbook appears to be open in Excel. Please save/close the file in Excel and try again.")
+                                except Exception as e:
+                                    st.error(f"Error saving to Excel masterfile: {e}")
 
             # DIRECT DOWNLOAD OUTPUT BUTTON (STRICTLY EXCEL .XLSX ONLY)
             if target_masterfile.exists():
